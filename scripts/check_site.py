@@ -13,7 +13,7 @@ business_css = (ROOT / "business.css").read_text()
 
 
 class Document(HTMLParser):
-    def __init__(self):
+    def __init__(self, *, public_evidence=False):
         super().__init__(convert_charrefs=True)
         self.ids = set()
         self.anchor_refs = []
@@ -22,6 +22,7 @@ class Document(HTMLParser):
         self.files = set()
         self.art = []
         self.external_count = 0
+        self.public_evidence = public_evidence
         self.signup_count = 0
         self.scripts = []
         self.headings = {"h1": 0, "h2": 0}
@@ -54,7 +55,12 @@ class Document(HTMLParser):
             value = attrs[prop]
             parts = urlsplit(value)
             if (parts.scheme or parts.netloc) and not (tag == "a" and value == "https://github.com/newdarwindev/meeting-lab-demo"):
-                assert tag == "a" and parts.scheme == "https" and any("data-waitlist" in a for _, a in self.stack)
+                assert tag == "a" and parts.scheme == "https" and (
+                    any("data-waitlist" in a for _, a in self.stack)
+                    or self.public_evidence and parts.hostname in {
+                        "github.com", "newdarwindev.github.io"
+                    }
+                )
                 assert parts.username is None and parts.password is None
                 self.external_count += 1
             if parts.fragment and not parts.path and not parts.netloc:
@@ -127,7 +133,16 @@ assert "github.com" not in business_html and "https://" not in business_html
 assert business_html.count("<dt>Bring</dt>") == 4
 assert business_html.count("<dt>Ask</dt>") == 4
 assert business_html.count("<dt>Accept when</dt>") == 4
-routes = {"index.html": page, "business.html": business}
+drilldown = Document(public_evidence=True)
+drilldown.feed((ROOT / "drill-down.html").read_text())
+drilldown.close()
+assert not drilldown.stack and drilldown.headings == {"h1": 1, "h2": 4}
+assert set(drilldown.anchor_refs) <= drilldown.ids
+assert not drilldown.scripts and drilldown.signup_count == 0
+assert "assets/teach-proof.svg" in drilldown.files and "drill-down.css" in drilldown.files
+assert 3 <= drilldown.external_count <= 8
+routes = {"index.html": page, "business.html": business, "drill-down.html": drilldown}
+assert ("drill-down.html", "") in page.cross_refs and ("drill-down.html", "") in business.cross_refs
 for document in routes.values():
     for dest, fragment in document.cross_refs:
         assert dest in routes and (not fragment or fragment in routes[dest].ids), (dest, fragment)

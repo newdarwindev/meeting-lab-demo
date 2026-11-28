@@ -12,7 +12,10 @@ import tempfile
 import zlib
 
 MEDIA = {"fixture-reel.png", "both-live.png", "left-slate.png", "run.json"}
-PAGES = {".nojekyll", "index.html", "business.html", "styles.css", "business.css", "experiment.js"}
+PAGES = {
+    ".nojekyll", "index.html", "business.html", "styles.css", "business.css",
+    "experiment.js", "drill-down.html", "drill-down.css",
+}
 MAX_FILE = 8 * 1024 * 1024
 PNG = b"\x89PNG\r\n\x1a\n"
 

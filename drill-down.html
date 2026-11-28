@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Use a private meeting to show an agent how a team handles one recurring task. Before it does the work, find out whether it understood the rules.">
+<title>Meeting Lab | Product drill-down</title>
+<link rel="stylesheet" href="drill-down.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap"><a href="business.html" class="wordmark">Meeting Lab</a><nav aria-label="Demo editions"><a href="business.html">Business demo</a> <a href="index.html?view=terminal">Technical demo</a></nav></header>
+<main id="main" class="wrap">
+<section class="hero" aria-labelledby="title">
+<div><p class="eyebrow">MEETING LAB / PRODUCT DRILL-DOWN</p><h1 id="title">Teach the job. Check the handoff.</h1><p class="lede">Use a private meeting to show an agent how a team handles one recurring task. Before it does the work, find out whether it understood the rules.</p><p><a href="#worked-example">See the worked example ↓</a></p></div>
+<figure><img width="468" height="300" alt="Three steps: show the step, state the rule and teach it back." src="assets/teach-proof.svg"><figcaption>Concept diagram · a person approves the procedure after teach-back.</figcaption></figure>
+</section>
+<section id="worked-example" aria-labelledby="example-title"><h2 id="example-title">Example: is this release ready?</h2><p>One person shows revision 42 and explains the rule: only sign off if a fresh completion event arrives for that same revision. A second participant checks an independent view. A green badge, a stale event or a result for another revision is not enough. This is the public demo’s synthetic example.</p><ol class="steps"><li><h3>Show it</h3><p>Walk through one approved task. Name the workspace, what can be shared and what must not change.</p></li><li><h3>Teach it back</h3><p>A second participant repeats the rule, then tries it against a fictional example in an isolated workspace.</p></li><li><h3>Decide</h3><p>A person reviews the result and the exceptions. Only an approved procedure should be handed to a repeat-run system.</p></li></ol><p>A recording tells you what someone said. A teach-back can show whether the next person or agent understood when to act, when to stop, and what counts as evidence.</p></section>
+<section id="verified" aria-labelledby="verified-title"><h2 id="verified-title">What is verified</h2><p>The lab has code for two isolated meeting participants, synthetic webcams, approved camera relay and private speech services. Guest-admission and teach-back rehearsals used mocks; the public console is an illustrative walkthrough.</p><p><strong>Evidence boundary:</strong> No actual call, recording or account is used by this walkthrough. The offline fixture checks admission, denial, same-handoff evidence and cleanup; it does not satisfy the hosted acceptance gate.</p></section>
+<section id="next" aria-labelledby="next-title"><h2 id="next-title">What comes next</h2><p>Verify one staffed private Meet/Zoom session with the approved participants and an independent observer. Capture separate provider evidence for playback and cleanup. Verify the live teach-back and handoff separately before presenting either as working.</p></section>
+<section id="sources" aria-labelledby="sources-title"><h2 id="sources-title">Inspect the evidence</h2><ul><li><a href="https://newdarwindev.github.io/meeting-lab-demo/business.html">Public business walkthrough ↗</a></li><li><a href="https://github.com/newdarwindev/meeting-camera-lab">Lab implementation and limits ↗</a></li><li><a href="https://github.com/newdarwindev/meeting-camera-lab/pull/68">Offline teach-back PR #68 ↗</a></li><li><a href="https://github.com/newdarwindev/meeting-camera-lab/issues/8">Live teach-back acceptance #8 ↗</a></li><li><a href="https://github.com/newdarwindev/meeting-camera-lab/pull/75">Staffed speech gate #75 ↗</a></li></ul></section>
+</main>
+<footer class="wrap"><a href="business.html">Return to the business demo ↗</a></footer>
+</body>
+</html>
