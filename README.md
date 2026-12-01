@@ -1,11 +1,12 @@
 # Meeting Lab
 
-Static concept site. The Deck workstation has component runtime evidence. Lima’s workbench layout is documented; the release board is synthetic. Neither browser-to-desktop operation nor the complete teach-back is presented as shipped. The five images are illustrations served locally.
+Static concept site. The Deck workstation has component runtime evidence. Lima’s workbench layout is documented; the release board is synthetic. Offline teach-back and earlier synthetic lab evidence are distinguished from final-revision qualification and staffed Meet/Zoom acceptance. Neither browser-to-desktop operation nor the complete live teach-back is presented as shipped. The five images are illustrations served locally.
 
 ## Pages and local checks
 
 - `index.html`: technical terminal, with the synthetic evidence test at `index.html?view=terminal#teach-back-title`.
-- `business.html`: four business decisions, their inputs and their evidence thresholds.
+- `business.html`: four business decisions, their inputs and their evidence thresholds; interview rehearsal is marked planned.
+- `drill-down.html`: partner teach-back, public evidence limits and the planned live gate.
 - Each edition has its own `#early-access` section. No signup information is collected by this repository.
 
 Run `python3 -m http.server 8080` from the repo root and open the local root. Then run `python3 scripts/check_site.py` and `node scripts/check_experiment.cjs`. The browser simulation uses synthetic URLs and sends no network requests.

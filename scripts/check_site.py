@@ -134,13 +134,20 @@ assert business_html.count("<dt>Bring</dt>") == 4
 assert business_html.count("<dt>Ask</dt>") == 4
 assert business_html.count("<dt>Accept when</dt>") == 4
 drilldown = Document(public_evidence=True)
-drilldown.feed((ROOT / "drill-down.html").read_text())
+drilldown_html = (ROOT / "drill-down.html").read_text()
+drilldown.feed(drilldown_html)
 drilldown.close()
 assert not drilldown.stack and drilldown.headings == {"h1": 1, "h2": 4}
 assert set(drilldown.anchor_refs) <= drilldown.ids
 assert not drilldown.scripts and drilldown.signup_count == 0
 assert "assets/teach-proof.svg" in drilldown.files and "drill-down.css" in drilldown.files
-assert 3 <= drilldown.external_count <= 8
+assert drilldown.external_count == 1  # The public site repository is explicitly exempt.
+assert "newdarwin-investors/evidence.html#meeting-lab" in drilldown_html
+for document_html in (html, business_html, drilldown_html):
+    assert "github.com/newdarwindev/meeting-camera-lab" not in document_html
+assert "Exact-revision lab qualification is still pending." in drilldown_html
+assert "Not qualified live" in business_html
+assert "Planned use case: interview rehearsal." in business_html
 routes = {"index.html": page, "business.html": business, "drill-down.html": drilldown}
 assert ("drill-down.html", "") in page.cross_refs and ("drill-down.html", "") in business.cross_refs
 for document in routes.values():
