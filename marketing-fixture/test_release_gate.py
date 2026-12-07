@@ -1,5 +1,7 @@
 """Negative tests for stale, corrupt, extra and mixed-source release inputs."""
 import argparse
+import base64
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -22,6 +24,14 @@ def check_pixels(gate, path, receipt):
     assert len(compressed)==receipt["frame_count"]
     roi={"waveform":check["waveform"],"counter":check["sample"],
          "meeting":receipt["meeting_input_sample"],"result":receipt["meeting_result_sample"]}
+    evidence=json.loads(path.with_name("evidence.json").read_text())
+    data=evidence["frames"]
+    assert len(data)==len(compressed)
+    assert evidence["fixture"]==json.loads(gate.with_name("storyboard.json").read_text())
+    debug_chunks=module.png_chunks(path.with_name("fixture-debug.png"))
+    debug_parts=[blob if tag==b"IDAT" else blob[4:] for tag,blob in debug_chunks
+                 if tag in {b"IDAT",b"fdAT"}]
+    assert len(debug_parts)==len(compressed)
     regions={name:[] for name in roi}
     font=dict(zip("0123456789","0E1315190E 040C04040E 0E1106081F 1E0106011E 12121F0202 "
                                   "1F101E011E 0E101E110E 1F01020408 0E110E110E 0E110F010E".split()))
@@ -34,11 +44,29 @@ def check_pixels(gate, path, receipt):
         assert len(rows)==(w+1)*h and all(rows[y*(w+1)]==0 for y in range(h))
         for name,(x0,y0,x1,y1) in roi.items():
             regions[name].append(b"".join(rows[y*(w+1)+1+x0:y*(w+1)+1+x1] for y in range(y0,y1)))
+        debug=zlib.decompress(debug_parts[i])
+        assert len(debug)==(w+1)*receipt["debug_height"]
+        assert debug[:len(rows)]==rows, "Debug view does not contain the actual clean frame"
+        assert any(debug[len(rows):]), "Debug panel is empty"
+        field=data[i]
+        assert field["frame"]==i and field["time_ms"]==i*1000//receipt["fps"]
+        assert field["source_frame"]==min(i,final)
+        assert field["cue"]==evidence["fixture"]["meeting"]["before" if i<cut else "after"]
+        assert field["feed_a"]==("active" if i<cut else "closed-slate") and field["feed_b"]=="active"
+        for key,area in (("a_panel",receipt["left_sample"]),("b_waveform",check["waveform"])):
+            x0,y0,x1,y1=area
+            pixels=b"".join(rows[y*(w+1)+1+x0:y*(w+1)+1+x1] for y in range(y0,y1))
+            sample=field[key]
+            assert zlib.decompress(base64.b64decode(sample["palette_indices_zlib_base64"],validate=True))==pixels
+            assert sample["sha256"]==hashlib.sha256(pixels).hexdigest()
         if i<cut:
+            assert field["distinct_b_after_cutoff"] is None and field["sample_kind"]=="before-cutoff"
             continue
         if i<=final:
             seen.add(regions["waveform"][-1])
         n=len(seen)-1
+        assert field["distinct_b_after_cutoff"]==n
+        assert field["sample_kind"]==("baseline" if i==cut else "final-hold" if i>final else "counted")
         x0,y0,_,_=check["digits"]
         for digit_index,digit in enumerate(f"{n:02}"):
             assert all(rows[(y0+y*3)*(w+1)+1+x0+(digit_index*6+x)*3]==(8 if row&(16>>x) else 4)
@@ -95,7 +123,6 @@ def main():
             elif mode == "missing":
                 (broken / "left-slate.png").unlink()
             else:
-                import hashlib
                 path = broken / "run.json"
                 path.write_text("{}\n")
                 manifest = broken / "manifest.json"
@@ -140,7 +167,7 @@ def main():
         if (result.returncode == 0 or (root / "frozen-waveform").exists() or
                 b"did not reach the required count" not in result.stderr):
             raise AssertionError("A frozen B waveform did not block capture")
-    print("PASS: decoded live count, final hold and frozen-signal rejection; cue and hold guards; exact replay; stale commit; corruption; extra; missing; rewritten manifest; crossed fixture")
+    print("PASS: frame-matched debug overlay and exact raw samples; decoded live count, final hold and frozen-signal rejection; cue and hold guards; exact replay; stale commit; corruption; extra; missing; rewritten manifest; crossed fixture")
 
 
 if __name__ == "__main__":
