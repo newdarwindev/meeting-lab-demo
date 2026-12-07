@@ -8,6 +8,8 @@ import zlib
 
 W, H = 480, 438
 L, R = (44,110,211,171), (263,110,429,171)
+B_WAVEFORM = (265,143,429,171)  # No timer, sequence label, or counter pixels.
+COUNTER_DIGITS = (32,402,68,417)
 MEETING_INPUT = (24,324,228,351)
 MEETING_RESULT = (257,324,458,351)
 VERDICT_PANEL = (17,379,463,427)
@@ -80,12 +82,13 @@ def meeting_strip(f, meeting, cut):
     f.label(257,347,"OBSERVED IN THIS FIXTURE",7)
 
 
-def draw_verdict(frame, distinct, total):
+def draw_counter(frame, distinct, complete):
     frame.rect(*VERDICT_PANEL,4)
     frame.rect(17,379,20,427,8)
     frame.label(29,386,"DID FEED B KEEP MOVING?",6,2)
-    frame.label(29,404,f"YES - {distinct}/{total} DISTINCT B FRAMES",8,2)
-    frame.label(29,419,"MEASURED AFTER A CLOSED",7)
+    frame.label(32,402,f"{distinct:02}",8,3)
+    frame.label(78,404,"DISTINCT B FRAMES",8,2)
+    frame.label(29,419,"CHECK COMPLETE" if complete else "COUNTING AFTER A CLOSED",7)
 
 
 def studio(s, n):
@@ -126,7 +129,7 @@ def studio(s, n):
     f.label(262,120,f"SEQ {100+n:03}",10,2)
     for y in (146,156,166,176):
         f.rect(265,y,430,y+1,3)
-    f.line([(266+k*11,146+((k*k*11+n*(k%5+3))%25)) for k in range(15)],10)
+    f.line([(266+k*11,146+((k*k*11+n*(k%5+3))%(25 if k%2==0 else 23))) for k in range(15)],10)
     f.label(262,184,"B ACTIVE",10)
     # Geometric synthetic foreground, not a recording of a person.
     center = 240 + (min(n,s["frames"]-1-n)//3-3)*2
@@ -170,11 +173,14 @@ def png(frames, fps=None):
 def render(storyboard, destination):
     s = json.loads(Path(storyboard).read_text(encoding="utf-8"))
     count,fps,cut = (s[k] for k in ("frames","fps","transition_frame"))
-    if not (all(type(x) is int for x in (count,fps,cut)) and 8<=count<=64 and 4<=fps<=12 and 3<=cut<=count-3):
+    if not (all(type(x) is int for x in (count,fps,cut)) and 8<=count<=96 and 4<=fps<=12 and 3<=cut<=count-3):
         raise ValueError("Invalid bounded fixture timeline")
     hold = s.get("verdict_hold_seconds")
-    if type(hold) is not int or not 3<=hold<=4 or hold*fps > count-cut-3:
-        raise ValueError("Closing check needs at least three seconds after the observed transition")
+    samples = s.get("post_cut_samples")
+    if (type(hold) is not int or not 3<=hold<=4 or type(samples) is not int or
+            not 1<=samples<=50 or cut+samples+hold*fps != count):
+        raise ValueError("Invalid sample window or closing hold")
+    last_sample = cut+samples
     for key, limit in {"title":25,"badge":17,"before":34,"after":34}.items():
         value=s[key]
         if not (type(value) is str and 0<len(value)<=limit and all(c in FONT for c in value)):
@@ -189,26 +195,32 @@ def render(storyboard, destination):
             raise ValueError("Invalid meeting cue label")
     if meeting["before"] == meeting["after"]:
         raise ValueError("Synthetic meeting cues must differ")
-    frames=[studio(s,n) for n in range(count)]
+    frames=[studio(s,min(n,last_sample)) for n in range(count)]
     after_slates = len({f.sample(L) for f in frames[cut:]})
-    after_right = len({f.sample(R) for f in frames[cut:]})
     if not (len({f.sample(L) for f in frames[:cut]})==cut and
-            after_slates==1 and after_right==count-cut and
-            len({f.sample(R) for f in frames})==count and
-            frames[cut-1].sample(L)!=frames[cut].sample(L)):
-        raise RuntimeError("Left-only slate or independent right motion not verified")
+            after_slates==1 and frames[cut-1].sample(L)!=frames[cut].sample(L)):
+        raise RuntimeError("Left-only slate not verified")
     for panel in (MEETING_INPUT, MEETING_RESULT):
         first = {frame.sample(panel) for frame in frames[:cut]}
         second = {frame.sample(panel) for frame in frames[cut:]}
         if len(first) != 1 or len(second) != 1 or first == second:
             raise RuntimeError("Meeting input and result must visibly track the same cue")
-    # Use the same regions that passed the rendered-fixture check, not a
-    # hardcoded editorial claim. The badge stays still while B keeps moving.
-    verdict_start = count-hold*fps
-    for frame in frames[verdict_start:]:
-        draw_verdict(frame,after_right,count-cut)
-    if (len({f.sample(VERDICT_PANEL) for f in frames[verdict_start:]})!=1 or
-            frames[verdict_start-1].sample(VERDICT_PANEL)==frames[-1].sample(VERDICT_PANEL)):
+    # Take the frame at the A-cutoff as the zero baseline. Count only distinct
+    # raw waveform images captured afterward, never the sequence or UI overlay.
+    seen={frames[cut].sample(B_WAVEFORM)}
+    progression=[0]
+    draw_counter(frames[cut],0,False)
+    for n in range(cut+1,last_sample+1):
+        frame=frames[n]
+        seen.add(frame.sample(B_WAVEFORM))
+        distinct=len(seen)-1
+        progression.append(distinct)
+        draw_counter(frame,distinct,n==last_sample)
+    if progression[-1]!=samples:
+        raise RuntimeError("Independent B waveform samples did not reach the required count")
+    for frame in frames[last_sample+1:]:
+        draw_counter(frame,progression[-1],True)
+    if len({f.sample(VERDICT_PANEL) for f in frames[last_sample:]})!=1:
         raise RuntimeError("Closing evidence is not held on screen")
     payload={
         "fixture-reel.png":png(frames,fps),
@@ -227,8 +239,10 @@ def render(storyboard, destination):
         "left_sample":L,"right_sample":R,
         "meeting_input_sample":MEETING_INPUT,"meeting_result_sample":MEETING_RESULT,
         "closing_check":{"question":"Did feed B keep moving?","verdict":"pass",
-                         "first_frame":verdict_start,"hold_frames":hold*fps,"sample":VERDICT_PANEL,
-                         "after_transition_frames":count-cut,"distinct_b_images":after_right,
+                         "first_frame":cut,"first_final_frame":last_sample,"hold_frames":hold*fps,
+                         "sample":VERDICT_PANEL,"digits":COUNTER_DIGITS,"waveform":B_WAVEFORM,
+                         "after_transition_frames":samples,"distinct_b_images":progression[-1],
+                         "progression":progression,
                          "distinct_a_slates":after_slates},
         "phases":[{"name":"both-live","start_frame":0,"end_frame":cut-1},
                   {"name":"left-slate","start_frame":cut,"end_frame":count-1}],
