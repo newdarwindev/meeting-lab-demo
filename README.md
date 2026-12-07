@@ -1,5 +1,14 @@
 # Meeting Lab
 
+## Feed failover demo
+
+![Animated synthetic demo: Feed A closes and the counter tracks distinct frames still arriving from Feed B](docs/media/feed-failover-demo.png)
+
+This offline, synthetic fixture shows what happens when Feed A closes: Feed B keeps producing frames, and the on-screen counter advances only on distinct Feed B frames. The recorded check ends at 40. This is not footage from a real meeting.
+
+[Source: GitHub Actions capture](https://github.com/newdarwindev/meeting-lab-demo/actions/runs/47779478384/artifacts/16042136169) · [Open the original animation](docs/media/feed-failover-demo.png)
+
+
 Static concept site. The Deck workstation has component runtime evidence. Lima’s workbench layout is documented; the release board is synthetic. Offline teach-back and earlier synthetic lab evidence are distinguished from final-revision qualification and staffed Meet/Zoom acceptance. Neither browser-to-desktop operation nor the complete live teach-back is presented as shipped. The five images are illustrations served locally.
 
 ## Pages and local checks
