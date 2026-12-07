@@ -23,6 +23,16 @@ def main():
             raise AssertionError(result.stderr.decode(errors="replace"))
 
     invoke(a.bundle, a.commit, True)
+    receipt = json.loads((a.bundle / "run.json").read_text())
+    check = receipt["closing_check"]
+    assert check["question"] == "Did feed B keep moving?"
+    assert check["verdict"] == "pass"
+    assert check["distinct_a_slates"] == 1
+    assert check["distinct_b_images"] == check["after_transition_frames"] == (
+        receipt["frame_count"] - receipt["transition_frame"])
+    assert check["first_frame"] >= receipt["transition_frame"] + 3
+    assert check["first_frame"] + check["hold_frames"] == receipt["frame_count"]
+    assert check["hold_frames"] >= receipt["fps"] * 3
     invoke(a.bundle, "f" * 40 if a.commit != "f" * 40 else "0" * 40, False)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -56,17 +66,24 @@ def main():
         (fixture_dir / "storyboard.json").write_text(json.dumps(fixture))
         invoke(a.bundle, a.commit, False, root)
         # Identical or oversized meeting captions must not create a fixture.
-        for mode in ("same-cue", "large-cue"):
+        for mode in ("same-cue", "large-cue", "short-hold", "overlapping-hold"):
             invalid = json.loads(gate.with_name("storyboard.json").read_text())
-            invalid["meeting"]["after"] = (invalid["meeting"]["before"]
-                                                if mode == "same-cue" else "A" * 33)
+            if mode == "same-cue":
+                invalid["meeting"]["after"] = invalid["meeting"]["before"]
+            elif mode == "large-cue":
+                invalid["meeting"]["after"] = "A" * 33
+            elif mode == "short-hold":
+                invalid["verdict_hold_seconds"] = 2
+            else:
+                invalid["transition_frame"] = 37
+                invalid["verdict_hold_seconds"] = 4
             (fixture_dir / "storyboard.json").write_text(json.dumps(invalid))
             result = subprocess.run([sys.executable, "-I", str(fixture_dir / "recorder.py"),
                                      str(fixture_dir / "storyboard.json"),
                                      str(root / mode)], capture_output=True)
             if result.returncode == 0 or (root / mode).exists():
-                raise AssertionError("Invalid meeting cue accepted")
-    print("PASS: meeting cue guards; exact replay; stale commit; corruption; extra; missing; rewritten manifest; crossed fixture")
+                raise AssertionError("Invalid meeting cue or evidence hold accepted")
+    print("PASS: measured closing check; cue and hold guards; exact replay; stale commit; corruption; extra; missing; rewritten manifest; crossed fixture")
 
 
 if __name__ == "__main__":

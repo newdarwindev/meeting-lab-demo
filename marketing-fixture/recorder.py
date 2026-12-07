@@ -6,10 +6,11 @@ import struct
 import sys
 import zlib
 
-W, H = 480, 376
+W, H = 480, 438
 L, R = (44,110,211,171), (263,110,429,171)
 MEETING_INPUT = (24,324,228,351)
 MEETING_RESULT = (257,324,458,351)
+VERDICT_PANEL = (17,379,463,427)
 FONT = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-.: ", """
 0E111F1111 1E111E111E 0F1010100F 1E1111111E 1F101E101F
 1F101E1010 0F1013110F 11111F1111 1F0404041F 070202120C
@@ -20,6 +21,7 @@ FONT = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-.: ", """
 12121F0202 1F101E011E 0E101E110E 1F01020408 0E110E110E
 0E110F010E 0102040810 00001F0000 0000000004 0004000400 0000000000
 """.split()))
+FONT["?"] = "0E01060004"
 PALETTE = bytes.fromhex("10151F 151E2D 1D2B3D 2A4155 0B121C 070C12 E8F7FA 94AAB7 5EEAD4 2A786E A7C4FF 4E6FAD FFCB8B 704A33 223B50 3B6076")
 SIG = b"\x89PNG\r\n\x1a\n"
 
@@ -76,6 +78,14 @@ def meeting_strip(f, meeting, cut):
     f.label(257,329,meeting["handoff"] if cut else "WAIT FOR NEXT CUE",10)
     f.label(24,347,"SYNTHETIC MEETING CUE",7)
     f.label(257,347,"OBSERVED IN THIS FIXTURE",7)
+
+
+def draw_verdict(frame, distinct, total):
+    frame.rect(*VERDICT_PANEL,4)
+    frame.rect(17,379,20,427,8)
+    frame.label(29,386,"DID FEED B KEEP MOVING?",6,2)
+    frame.label(29,404,f"YES - {distinct}/{total} DISTINCT B FRAMES",8,2)
+    frame.label(29,419,"MEASURED AFTER A CLOSED",7)
 
 
 def studio(s, n):
@@ -162,6 +172,9 @@ def render(storyboard, destination):
     count,fps,cut = (s[k] for k in ("frames","fps","transition_frame"))
     if not (all(type(x) is int for x in (count,fps,cut)) and 8<=count<=64 and 4<=fps<=12 and 3<=cut<=count-3):
         raise ValueError("Invalid bounded fixture timeline")
+    hold = s.get("verdict_hold_seconds")
+    if type(hold) is not int or not 3<=hold<=4 or hold*fps > count-cut-3:
+        raise ValueError("Closing check needs at least three seconds after the observed transition")
     for key, limit in {"title":25,"badge":17,"before":34,"after":34}.items():
         value=s[key]
         if not (type(value) is str and 0<len(value)<=limit and all(c in FONT for c in value)):
@@ -177,8 +190,10 @@ def render(storyboard, destination):
     if meeting["before"] == meeting["after"]:
         raise ValueError("Synthetic meeting cues must differ")
     frames=[studio(s,n) for n in range(count)]
+    after_slates = len({f.sample(L) for f in frames[cut:]})
+    after_right = len({f.sample(R) for f in frames[cut:]})
     if not (len({f.sample(L) for f in frames[:cut]})==cut and
-            len({f.sample(L) for f in frames[cut:]})==1 and
+            after_slates==1 and after_right==count-cut and
             len({f.sample(R) for f in frames})==count and
             frames[cut-1].sample(L)!=frames[cut].sample(L)):
         raise RuntimeError("Left-only slate or independent right motion not verified")
@@ -187,6 +202,14 @@ def render(storyboard, destination):
         second = {frame.sample(panel) for frame in frames[cut:]}
         if len(first) != 1 or len(second) != 1 or first == second:
             raise RuntimeError("Meeting input and result must visibly track the same cue")
+    # Use the same regions that passed the rendered-fixture check, not a
+    # hardcoded editorial claim. The badge stays still while B keeps moving.
+    verdict_start = count-hold*fps
+    for frame in frames[verdict_start:]:
+        draw_verdict(frame,after_right,count-cut)
+    if (len({f.sample(VERDICT_PANEL) for f in frames[verdict_start:]})!=1 or
+            frames[verdict_start-1].sample(VERDICT_PANEL)==frames[-1].sample(VERDICT_PANEL)):
+        raise RuntimeError("Closing evidence is not held on screen")
     payload={
         "fixture-reel.png":png(frames,fps),
         "both-live.png":png([frames[0]]),
@@ -203,6 +226,10 @@ def render(storyboard, destination):
         "frame_count":count,"fps":fps,"transition_frame":cut,
         "left_sample":L,"right_sample":R,
         "meeting_input_sample":MEETING_INPUT,"meeting_result_sample":MEETING_RESULT,
+        "closing_check":{"question":"Did feed B keep moving?","verdict":"pass",
+                         "first_frame":verdict_start,"hold_frames":hold*fps,"sample":VERDICT_PANEL,
+                         "after_transition_frames":count-cut,"distinct_b_images":after_right,
+                         "distinct_a_slates":after_slates},
         "phases":[{"name":"both-live","start_frame":0,"end_frame":cut-1},
                   {"name":"left-slate","start_frame":cut,"end_frame":count-1}],
         "files":{name:{"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
