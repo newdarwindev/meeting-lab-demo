@@ -55,7 +55,18 @@ def main():
         fixture["title"] = "CHANGED FIXTURE"
         (fixture_dir / "storyboard.json").write_text(json.dumps(fixture))
         invoke(a.bundle, a.commit, False, root)
-    print("PASS: exact replay; stale commit; corruption; extra; missing; rewritten manifest; crossed fixture")
+        # Identical or oversized meeting captions must not create a fixture.
+        for mode in ("same-cue", "large-cue"):
+            invalid = json.loads(gate.with_name("storyboard.json").read_text())
+            invalid["meeting"]["after"] = (invalid["meeting"]["before"]
+                                                if mode == "same-cue" else "A" * 33)
+            (fixture_dir / "storyboard.json").write_text(json.dumps(invalid))
+            result = subprocess.run([sys.executable, "-I", str(fixture_dir / "recorder.py"),
+                                     str(fixture_dir / "storyboard.json"),
+                                     str(root / mode)], capture_output=True)
+            if result.returncode == 0 or (root / mode).exists():
+                raise AssertionError("Invalid meeting cue accepted")
+    print("PASS: meeting cue guards; exact replay; stale commit; corruption; extra; missing; rewritten manifest; crossed fixture")
 
 
 if __name__ == "__main__":

@@ -6,8 +6,10 @@ import struct
 import sys
 import zlib
 
-W, H = 480, 270
+W, H = 480, 376
 L, R = (44,110,211,171), (263,110,429,171)
+MEETING_INPUT = (24,324,228,351)
+MEETING_RESULT = (257,324,458,351)
 FONT = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-.: ", """
 0E111F1111 1E111E111E 0F1010100F 1E1111111E 1F101E101F
 1F101E1010 0F1013110F 11111F1111 1F0404041F 070202120C
@@ -58,6 +60,22 @@ class Frame:
 
     def compressed(self):
         return zlib.compress(b"".join(b"\0"+self.pixels[y*W:(y+1)*W] for y in range(H)), 9)
+
+
+def meeting_strip(f, meeting, cut):
+    # Keep the synthetic meeting cue and the scene's actual result in the same
+    # frame. Derive the result from the same left/right state as the studio.
+    f.rect(0,264,W,H,1)
+    for x, tint, title in ((16,8,"MEETING INPUT"), (249,10,"LAB RESULT")):
+        f.rect(x,280,x+215,363,4)
+        f.rect(x,280,x+215,282,tint)
+        f.label(x+8,291,title,tint,2)
+    f.label(24,314,meeting["agenda"],7)
+    f.label(24,329,meeting["after" if cut else "before"],6)
+    f.label(257,314,"A SLATED / B ACTIVE" if cut else "A ACTIVE / B ACTIVE",6)
+    f.label(257,329,meeting["handoff"] if cut else "WAIT FOR NEXT CUE",10)
+    f.label(24,347,"SYNTHETIC MEETING CUE",7)
+    f.label(257,347,"OBSERVED IN THIS FIXTURE",7)
 
 
 def studio(s, n):
@@ -112,6 +130,7 @@ def studio(s, n):
     f.rect(17,233,17+446*(n+1)//s["frames"],234,8)
     f.label(18,243,"02" if cut else "01",12 if cut else 8,2)
     f.label(49,244,s["after"] if cut else s["before"],6,2)
+    meeting_strip(f,s["meeting"],cut)
     return f
 
 
@@ -149,12 +168,25 @@ def render(storyboard, destination):
             raise ValueError(f"Invalid fixture label: {key}")
     if s["badge"]!="SIMULATED FIXTURE":
         raise ValueError("Badge must identify the rendered simulation")
+    meeting = s.get("meeting")
+    if not isinstance(meeting, dict) or set(meeting) != {"agenda","before","after","handoff"}:
+        raise ValueError("Invalid fixture meeting cues")
+    for value in meeting.values():
+        if not (type(value) is str and 0<len(value)<=32 and all(c in FONT for c in value)):
+            raise ValueError("Invalid meeting cue label")
+    if meeting["before"] == meeting["after"]:
+        raise ValueError("Synthetic meeting cues must differ")
     frames=[studio(s,n) for n in range(count)]
     if not (len({f.sample(L) for f in frames[:cut]})==cut and
             len({f.sample(L) for f in frames[cut:]})==1 and
             len({f.sample(R) for f in frames})==count and
             frames[cut-1].sample(L)!=frames[cut].sample(L)):
         raise RuntimeError("Left-only slate or independent right motion not verified")
+    for panel in (MEETING_INPUT, MEETING_RESULT):
+        first = {frame.sample(panel) for frame in frames[:cut]}
+        second = {frame.sample(panel) for frame in frames[cut:]}
+        if len(first) != 1 or len(second) != 1 or first == second:
+            raise RuntimeError("Meeting input and result must visibly track the same cue")
     payload={
         "fixture-reel.png":png(frames,fps),
         "both-live.png":png([frames[0]]),
@@ -170,6 +202,7 @@ def render(storyboard, destination):
         "kind":"rendered-simulation","audio":False,"width":W,"height":H,
         "frame_count":count,"fps":fps,"transition_frame":cut,
         "left_sample":L,"right_sample":R,
+        "meeting_input_sample":MEETING_INPUT,"meeting_result_sample":MEETING_RESULT,
         "phases":[{"name":"both-live","start_frame":0,"end_frame":cut-1},
                   {"name":"left-slate","start_frame":cut,"end_frame":count-1}],
         "files":{name:{"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}

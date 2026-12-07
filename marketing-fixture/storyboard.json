@@ -5,5 +5,11 @@
   "fps": 8,
   "transition_frame": 24,
   "before": "BOTH FIXTURE FEEDS ACTIVE",
-  "after": "A CLOSED / B KEEPS MOVING"
+  "after": "A CLOSED / B KEEPS MOVING",
+  "meeting": {
+    "agenda": "RELEASE REVIEW",
+    "before": "HOST - KEEP A AND B ON",
+    "after": "HOST - CLOSE A ONLY",
+    "handoff": "LEAVE FEED B RUNNING"
+  }
 }
