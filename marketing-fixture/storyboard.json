@@ -1,9 +1,17 @@
 {
   "title": "THE TWO-SCREEN STUDIO",
   "badge": "SIMULATED FIXTURE",
-  "frames": 48,
+  "frames": 88,
   "fps": 8,
   "transition_frame": 24,
   "before": "BOTH FIXTURE FEEDS ACTIVE",
-  "after": "A CLOSED / B KEEPS MOVING"
+  "after": "A CLOSED / B KEEPS MOVING",
+  "meeting": {
+    "agenda": "RELEASE REVIEW",
+    "before": "HOST - KEEP A AND B ON",
+    "after": "HOST - CLOSE A ONLY",
+    "handoff": "LEAVE FEED B RUNNING"
+  },
+  "verdict_hold_seconds": 3,
+  "post_cut_samples": 40
 }
