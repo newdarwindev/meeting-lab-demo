@@ -25,6 +25,8 @@ def check_pixels(gate, path, receipt):
     roi={"waveform":check["waveform"],"counter":check["sample"],
          "meeting":receipt["meeting_input_sample"],"result":receipt["meeting_result_sample"]}
     evidence=json.loads(path.with_name("evidence.json").read_text())
+    assert evidence["regions_xyxy_exclusive"] == {
+        "a_panel": receipt["left_sample"], "b_waveform": check["waveform"]}
     data=evidence["frames"]
     assert len(data)==len(compressed)
     assert evidence["fixture"]==json.loads(gate.with_name("storyboard.json").read_text())
@@ -39,11 +41,24 @@ def check_pixels(gate, path, receipt):
     final=check["first_final_frame"]
     seen=set()
     decoded_counts=[]
+    panels_a, traces = [], []
     for i,blob in enumerate(compressed):
         rows=zlib.decompress(blob)
         assert len(rows)==(w+1)*h and all(rows[y*(w+1)]==0 for y in range(h))
         for name,(x0,y0,x1,y1) in roi.items():
             regions[name].append(b"".join(rows[y*(w+1)+1+x0:y*(w+1)+1+x1] for y in range(y0,y1)))
+        # Scan the displayed signal independently of recorder-supplied crops.
+        # The graph is below SEQ and above B ACTIVE. Ignore static grid ink.
+        trace = {(x,y) for y in range(135,181) for x in range(265,440)
+                 if rows[y*(w+1)+1+x] == 10}
+        x0,y0,x1,y1 = check["waveform"]
+        assert trace and all(x0 <= x < x1 and y0 <= y < y1 for x,y in trace), (
+            f"Displayed B trace outside evidence on frame {i}")
+        assert x0 >= 265 and y0 >= 130 and x1 <= 446 and y1 <= 173
+        traces.append(frozenset(trace))
+        x0,y0,x1,y1 = receipt["left_sample"]
+        assert x0 <= 44 and x1 >= 232 and y0 <= 110 and y1 >= 169, "A content cropped"
+        panels_a.append(b"".join(rows[y*(w+1)+1+x0:y*(w+1)+1+x1] for y in range(y0,y1)))
         debug=zlib.decompress(debug_parts[i])
         assert len(debug)==(w+1)*receipt["debug_height"]
         assert debug[:len(rows)]==rows, "Debug view does not contain the actual clean frame"
@@ -74,6 +89,12 @@ def check_pixels(gate, path, receipt):
         decoded_counts.append(n)
     assert decoded_counts==list(range(check["distinct_b_images"]+1))+[
         check["distinct_b_images"]]*(check["hold_frames"]-1)
+    assert len(set(panels_a[:cut])) == cut and len(set(panels_a[cut:])) == 1
+    assert panels_a[cut] not in panels_a[:cut]
+    assert len(set(traces[:cut])) == cut
+    assert len(set(traces[cut:final+1])) == final-cut+1
+    assert len(set(traces[final:])) == 1
+    assert len(set(compressed[final:])) == 1, "Clean hold must freeze the entire scene"
     assert len(set(regions["counter"][final:]))==1
     for name in ("meeting","result"):
         assert len(set(regions[name][:cut]))==len(set(regions[name][cut:]))==1
