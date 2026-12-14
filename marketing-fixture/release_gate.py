@@ -11,7 +11,7 @@ import struct
 import tempfile
 import zlib
 
-MEDIA = {"fixture-reel.png", "both-live.png", "left-slate.png", "run.json"}
+MEDIA = {"fixture-reel.png", "both-live.png", "left-slate.png", "run.json", "fixture-debug.png", "evidence.json"}
 PAGES = {
     ".nojekyll", "index.html", "business.html", "styles.css", "business.css",
     "experiment.js", "drill-down.html", "drill-down.css",
@@ -81,6 +81,13 @@ def verify_pixels(bundle):
     demand(len(parts) == 1 and len(parts[0]) == 8, "missing animation control")
     demand(4 <= frames <= 360 and struct.unpack(">II", parts[0])[0] == frames, "invalid frame count")
     demand(sha(bundle / "both-live.png") != sha(bundle / "left-slate.png"), "still images identical")
+    debug = png_chunks(bundle / "fixture-debug.png")
+    dw, dh = struct.unpack_from(">II", debug[0][1])
+    w, h = struct.unpack_from(">II", reel[0][1])
+    demand(dw == w and h < dh <= 720, "invalid debug view dimensions")
+    clean_ctl = [struct.unpack(">IIIIIHHBB", v)[5:7] for k, v in reel if k == b"fcTL"]
+    debug_ctl = [struct.unpack(">IIIIIHHBB", v)[5:7] for k, v in debug if k == b"fcTL"]
+    demand(clean_ctl == debug_ctl, "debug timeline differs from clean cut")
     return frames
 
 
