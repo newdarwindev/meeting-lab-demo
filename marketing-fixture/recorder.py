@@ -9,11 +9,13 @@ import zlib
 
 W, H = 480, 438
 DEBUG_H = 671
-L, R = (44,110,211,171), (263,110,429,171)
-B_WAVEFORM = (265,143,429,171)  # No timer, sequence label, or counter pixels.
+# Include the full slate lettering and the two-pixel trace (last row 171).
+# Stop above the moving foreground, which starts at row 173.
+L, R = (44,110,232,173), (262,110,430,172)
+B_WAVEFORM = (265,143,430,172)  # No timer, sequence label, or counter pixels.
 COUNTER_DIGITS = (32,402,68,417)
 MEETING_INPUT = (24,324,228,351)
-MEETING_RESULT = (257,324,458,351)
+MEETING_RESULT = (257,314,458,351)
 VERDICT_PANEL = (17,379,463,427)
 FONT = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-.: ", """
 0E111F1111 1E111E111E 0F1010100F 1E1111111E 1F101E101F
@@ -271,6 +273,8 @@ def render(storyboard, destination):
             raise RuntimeError("Meeting input and result must visibly track the same cue")
     # Take the frame at the A-cutoff as the zero baseline. Count only distinct
     # raw waveform images captured afterward, never the sequence or UI overlay.
+    if len({f.sample(B_WAVEFORM) for f in frames[:cut]}) != cut:
+        raise RuntimeError("B waveform did not move before cutoff; did not reach the required count")
     seen={frames[cut].sample(B_WAVEFORM)}
     progression=[0]
     draw_counter(frames[cut],0,False)
